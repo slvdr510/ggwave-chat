@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GGWave Chat</title>
+  </head>
+  <body>
+    <div id="app" class="chat-app">
+      <header class="chat-header">
+        <div class="chat-header-row">
+          <div class="chat-header-left">
+            <button id="username-chip" type="button" class="username-chip" title="Edit your username"></button>
+            <button id="protocol-trigger" type="button" class="protocol-trigger" title="Choose communication mode"></button>
+          </div>
+          <div class="chat-header-actions">
+            <button id="listen-toggle" type="button" class="icon-btn" title="Listen" aria-pressed="false">🎧</button>
+            <button id="clear-chat-btn" type="button" class="icon-btn" title="Clear chat">🗑️</button>
+          </div>
+        </div>
+      </header>
+
+      <div id="status-banner" class="status-banner"></div>
+
+      <div id="protocol-modal-overlay" class="modal-overlay modal-overlay--hidden">
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="protocol-modal-title">
+          <div class="modal-header">
+            <h2 id="protocol-modal-title">Communication mode</h2>
+            <button id="protocol-modal-close" type="button" class="icon-btn" title="Close">✕</button>
+          </div>
+          <div id="protocol-options" class="protocol-options"></div>
+        </div>
+      </div>
+
+      <main id="chat-timeline" class="chat-timeline"></main>
+
+      <div id="file-preview" class="file-preview file-preview--hidden">
+        <div class="file-preview-inner">
+          <div class="file-preview-info">
+            <span id="file-preview-name" class="file-preview-name"></span>
+            <span id="file-preview-eta" class="hint"></span>
+          </div>
+          <div class="file-preview-actions">
+            <button id="file-preview-cancel" type="button" class="icon-btn" title="Cancel">✕</button>
+            <button id="file-preview-send" type="button" class="btn btn-primary" disabled>Send</button>
+          </div>
+        </div>
+      </div>
+
+      <form id="text-form" class="composer">
+        <div class="composer-inner">
+          <label for="file-input" class="icon-btn attach-btn" title="Attach file">📎</label>
+          <input id="file-input" type="file" class="visually-hidden" />
+          <input id="text-input" type="text" maxlength="120" placeholder="Type a message…" autocomplete="off" />
+          <button type="submit" class="icon-btn send-btn" title="Send over sound">➤</button>
+        </div>
+      </form>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

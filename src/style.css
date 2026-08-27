@@ -1,0 +1,691 @@
+/*
+ * Theme: synced with the OS via prefers-color-scheme, with no toggle/button —
+ * deliberately, as requested by the user. :root defines the LIGHT palette
+ * (default); the media query below overrides it entirely when the system is
+ * in dark mode. color-scheme: light dark tells the browser we support both,
+ * so it also adjusts native controls on its own (scrollbars, etc.).
+ */
+:root {
+  color-scheme: light dark;
+  /* Max width of the content COLUMN (header row, timeline, composer, file
+     preview) on wide screens — see the media query at the end of the file.
+     Each bar's background still goes edge to edge; this only limits what's
+     inside, so a chat on a desktop monitor doesn't end up with painfully wide
+     lines of text. Same value in both themes, so it lives out here, outside
+     the color section. */
+  --content-max-width: 720px;
+  --bg: #f3f4f6;
+  --header-bg: #ffffff;
+  --composer-bg: #ffffff;
+  /* "sunken"/"raised" surfaces: replace the loose hex values that used to
+     assume a dark background everywhere (inputs, chips, circular buttons). */
+  --surface-sunken: #eef0f3;
+  --surface-raised: #e7e9ee;
+  --border: #d8dbe2;
+  --text: #1a1d23;
+  --text-dim: #667085;
+  --bubble-in: #eef0f3;
+  /* Deliberately gray, not the --accent blue, in EITHER theme (see the same
+     token in the media query below): own messages no longer carry an accent
+     color, they're only distinguished from others' by position (right) and
+     the clipped bottom corner. A slightly cooler/darker shade than
+     --bubble-in so bubbles can still be told apart just by looking, without
+     relying solely on alignment. --bubble-out-text is left as var(--text)
+     instead of its own value: being gray in both themes, the same text color
+     the rest of the app uses already has the right contrast, with no need
+     for its own tone. */
+  --bubble-out: #e1e4ea;
+  --bubble-out-text: var(--text);
+  --accent: #2f6fed;
+  --accent-dim: #dbe6ff;
+  --error: #c53030;
+  --warn: #9a6700;
+  --ok: #1f9254;
+  --error-bubble-bg: #fde2e2;
+  --error-bubble-text: #7a1f1f;
+  /* No bubble uses a saturated accent background anymore (see --bubble-out
+     above) — the progress bar track only needs this single "on surface"
+     variant, for both bubble-in and bubble-out. */
+  --progress-track-on-surface: rgba(0, 0, 0, 0.08);
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b0d12;
+    --header-bg: #171a21;
+    --composer-bg: #171a21;
+    --surface-sunken: #0d0f13;
+    --surface-raised: #21252f;
+    --border: #262a33;
+    --text: #e7e9ee;
+    --text-dim: #9aa1ac;
+    --bubble-in: #1f232c;
+    --bubble-out: #272c37;
+    --accent: #5b8cff;
+    --accent-dim: #2d3d63;
+    --error: #ff6b6b;
+    --warn: #e8b339;
+    --ok: #4cd280;
+    --error-bubble-bg: #4a1f1f;
+    --error-bubble-text: #ffd6d6;
+    --progress-track-on-surface: rgba(255, 255, 255, 0.12);
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  /* Without this, focusing the composer input on mobile makes some browsers
+     scroll the PAGE (not just the inner timeline) to bring the input into
+     view, dragging the header off screen along with everything else. With
+     overflow:hidden here, the only scroll possible is the internal one in
+     .chat-timeline (which does have its own overflow-y:auto), so the header
+     stays pinned at the top no matter what the keyboard does. */
+  overflow: hidden;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* --- overall layout: fixed header at top, fixed composer at bottom, timeline scrolls in between --- */
+.chat-app {
+  display: flex;
+  flex-direction: column;
+  /* --app-height is set by main.ts in real time from
+     window.visualViewport.height: it's the real visible height (keyboard
+     already subtracted), more reliable across browsers than 100dvh alone.
+     100dvh stays as a fallback for the first render (before the JS runs) and
+     for browsers without the VisualViewport API. */
+  height: var(--app-height, 100dvh);
+  width: 100%;
+}
+
+.chat-header {
+  flex-shrink: 0;
+  background: var(--header-bg);
+  border-bottom: 1px solid var(--border);
+  /* Single thin bar: everything (name, mode, listen, clear) in one row. */
+  padding: 0.4rem 0.7rem;
+  display: flex;
+}
+
+.chat-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.chat-header-left {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.username-chip {
+  padding: 0.2rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-sunken);
+  color: var(--text);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 40vw;
+}
+
+.username-chip:hover {
+  border-color: var(--accent);
+}
+
+.chat-header-actions {
+  display: flex;
+  gap: 0.4rem;
+  flex-shrink: 0;
+}
+
+.icon-btn {
+  width: 1.9rem;
+  height: 1.9rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: 0.95rem;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.icon-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.icon-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* Explicit "not listening" state for the 🎧 button: a clearly visible gray
+   border (instead of the near-invisible default gray, which blends into the
+   background). */
+.icon-btn[aria-pressed='false'] {
+  border-color: var(--text-dim);
+}
+
+.icon-btn[aria-pressed='true'] {
+  background: var(--accent-dim);
+  border-color: var(--ok);
+  color: var(--ok);
+}
+
+.protocol-trigger {
+  padding: 0.25rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-sunken);
+  color: var(--text);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.protocol-trigger:hover {
+  border-color: var(--accent);
+}
+
+.protocol-trigger::after {
+  content: '▾';
+  opacity: 0.7;
+  font-size: 0.7rem;
+}
+
+/* --- protocol selection modal --- */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  z-index: 100;
+  padding: 0;
+}
+
+.modal-overlay--hidden {
+  display: none;
+}
+
+.modal {
+  background: var(--header-bg);
+  border: 1px solid var(--border);
+  border-radius: 16px 16px 0 0;
+  width: 100%;
+  max-width: 560px;
+  max-height: min(80vh, 640px);
+  overflow-y: auto;
+  padding: 1rem;
+  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.4);
+}
+
+@media (min-width: 640px) {
+  .modal-overlay {
+    align-items: center;
+  }
+  .modal {
+    border-radius: 16px;
+  }
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.75rem;
+}
+
+.modal-header h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.protocol-options {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.protocol-option {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 0.75rem 0.85rem;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-sunken);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.protocol-option:hover {
+  border-color: var(--accent);
+}
+
+.protocol-option--selected {
+  border-color: var(--accent);
+  background: var(--accent-dim);
+}
+
+.protocol-option-label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-weight: 700;
+  font-size: 0.95rem;
+  margin-bottom: 0.3rem;
+}
+
+.protocol-option-check {
+  color: var(--ok);
+  font-size: 0.85rem;
+}
+
+.protocol-option-hint {
+  font-size: 0.82rem;
+  color: var(--text-dim);
+  line-height: 1.4;
+}
+
+/* --- status banners --- */
+.status-banner {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0 0.6rem;
+  width: 100%;
+}
+
+.status-banner:not(:empty) {
+  padding-top: 0.5rem;
+}
+
+.banner {
+  padding: 0.5rem 0.7rem;
+  border-radius: 8px;
+  font-size: 0.8rem;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  justify-content: space-between;
+}
+
+.banner-error {
+  background: rgba(255, 107, 107, 0.12);
+  border: 1px solid var(--error);
+  color: var(--error);
+}
+
+.banner-warn {
+  background: rgba(232, 179, 57, 0.12);
+  border: 1px solid var(--warn);
+  color: var(--warn);
+}
+
+.banner button {
+  background: transparent;
+  border: 1px solid currentColor;
+  color: inherit;
+  border-radius: 4px;
+  padding: 0.2rem 0.5rem;
+  cursor: pointer;
+  font-size: 0.75rem;
+  flex-shrink: 0;
+}
+
+/* --- chat timeline --- */
+.chat-timeline {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0.75rem 0.6rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  width: 100%;
+}
+
+.empty-chat {
+  margin: auto;
+  color: var(--text-dim);
+  font-size: 0.9rem;
+  text-align: center;
+  padding: 1rem;
+}
+
+.msg-row {
+  display: flex;
+  width: 100%;
+}
+
+.msg-row--out {
+  justify-content: flex-end;
+}
+
+.msg-row--in {
+  justify-content: flex-start;
+}
+
+.bubble {
+  /* width: fit-content is the key part here: a flex item WITHOUT this
+     shrinks by default to its "min-content" (the width of its longest word,
+     ignoring the rest of the text) instead of using the content's natural
+     width — that would make even a long message look like a narrow column
+     with one word per line. With fit-content, the bubble measures whatever
+     its content needs on a single line (short messages stay small) until it
+     hits max-width, at which point the text finally starts wrapping. */
+  width: fit-content;
+  max-width: 80%;
+  padding: 0.5rem 0.7rem;
+  border-radius: 14px;
+  font-size: 0.92rem;
+  line-height: 1.35;
+}
+
+.bubble--in {
+  background: var(--bubble-in);
+  color: var(--text);
+  border-bottom-left-radius: 4px;
+}
+
+.bubble--out {
+  background: var(--bubble-out);
+  color: var(--bubble-out-text);
+  border-bottom-right-radius: 4px;
+}
+
+.bubble--error {
+  /* This used to be a translucent tint (rgba) that inherited the white text
+     from .bubble--out — in light theme that came out as white on pale pink,
+     nearly unreadable. Now it's a solid color with its own text, designed to
+     have good contrast in both themes. */
+  background: var(--error-bubble-bg);
+  color: var(--error-bubble-text);
+  outline: 1px solid var(--error);
+}
+
+.bubble-sender {
+  /* Color is set inline per bubble (see renderChatTimeline.ts /
+     utils/userColor.ts) — deterministic per sender, based on the hash after
+     the '#' in their senderId. */
+  font-size: 0.72rem;
+  font-weight: 700;
+  opacity: 0.9;
+  margin-bottom: 0.2rem;
+}
+
+.bubble-text {
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
+.bubble-meta {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: 0.25rem;
+  font-size: 0.68rem;
+  opacity: 0.75;
+}
+
+/* --- file bubbles (share .bubble, with extra content) --- */
+/* No max-width override here: uses the 80% from .bubble, same as text bubbles. */
+
+.file-name {
+  font-weight: 600;
+  margin-bottom: 0.35rem;
+  word-break: break-all;
+}
+
+.progress-bar {
+  height: 6px;
+  background: var(--progress-track-on-surface);
+  border-radius: 4px;
+  overflow: hidden;
+  margin-bottom: 0.35rem;
+}
+
+.progress-fill {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.2s ease;
+}
+
+.file-meta {
+  font-size: 0.78rem;
+  opacity: 0.85;
+  margin-bottom: 0.4rem;
+}
+
+.download-link {
+  display: inline-block;
+  margin-bottom: 0.4rem;
+  color: var(--ok);
+  font-size: 0.85rem;
+}
+
+.hash-row {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.2rem;
+}
+
+.hash-label {
+  font-size: 0.68rem;
+  opacity: 0.75;
+}
+
+.hash {
+  background: rgba(0, 0, 0, 0.25);
+  border-radius: 4px;
+  padding: 0.1rem 0.35rem;
+  font-size: 0.68rem;
+  word-break: break-all;
+}
+
+.copy-btn {
+  background: transparent;
+  border: 1px solid currentColor;
+  opacity: 0.7;
+  color: inherit;
+  border-radius: 4px;
+  padding: 0.05rem 0.35rem;
+  font-size: 0.68rem;
+  cursor: pointer;
+}
+
+.copy-btn:hover {
+  opacity: 1;
+}
+
+.cancel-send-btn {
+  background: transparent;
+  border: 1px solid var(--error);
+  color: var(--error);
+  border-radius: 999px;
+  padding: 0.1rem 0.55rem;
+  font-size: 0.7rem;
+  cursor: pointer;
+  /* pushes the button to the left edge of bubble-meta, leaving the time on the right */
+  margin-right: auto;
+}
+
+.cancel-send-btn:hover {
+  background: rgba(255, 107, 107, 0.15);
+}
+
+/* --- attached file preview, before sending --- */
+.file-preview {
+  /* Edge-to-edge bar: only background/padding/border here. Content layout
+     (flex, gap, etc.) lives in .file-preview-inner, which is the piece that
+     gets centered and width-limited on large screens — see the media query
+     at the end of the file. */
+  flex-shrink: 0;
+  display: flex;
+  justify-content: center;
+  padding: 0.5rem 0.8rem;
+  background: var(--composer-bg);
+  border-top: 1px solid var(--border);
+}
+
+.file-preview--hidden {
+  display: none;
+}
+
+.file-preview-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.file-preview-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.file-preview-name {
+  font-size: 0.85rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.file-preview-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.btn {
+  padding: 0.4rem 0.9rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: white;
+}
+
+/* --- composer --- */
+.composer {
+  /* Same as .file-preview: this is just the edge-to-edge bar (background,
+     padding, border). The actual content lives in .composer-inner. */
+  flex-shrink: 0;
+  display: flex;
+  justify-content: center;
+  padding: 0.6rem 0.7rem;
+  padding-bottom: max(0.6rem, env(safe-area-inset-bottom));
+  background: var(--composer-bg);
+  border-top: 1px solid var(--border);
+}
+
+.composer-inner {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.composer input[type='text'] {
+  flex: 1;
+  padding: 0.6rem 0.9rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-sunken);
+  color: var(--text);
+  font-size: 0.95rem;
+  min-width: 0;
+}
+
+.send-btn {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: white;
+}
+
+.hint {
+  color: var(--text-dim);
+  font-size: 0.75rem;
+}
+
+/* --- wide screens: limit the CONTENT WIDTH, not the bars' width ---
+ * Same breakpoint the modal already uses (640px) above, for consistency.
+ * Each bar (.chat-header, .status-banner/.chat-timeline, .file-preview,
+ * .composer) still occupies 100% of the viewport with its background color
+ * edge to edge; the only thing that gets centered and clamped to
+ * --content-max-width is the content inside, so a chat on a wide monitor
+ * doesn't end up with endless lines of text. .status-banner and
+ * .chat-timeline don't have their own background (they inherit <body>'s,
+ * already edge to edge), so centering them directly is enough — they don't
+ * need the same "bar + inner" split as .file-preview and .composer, which do
+ * paint their own background. */
+@media (min-width: 640px) {
+  .chat-header-row,
+  .status-banner,
+  .chat-timeline,
+  .file-preview-inner,
+  .composer-inner {
+    max-width: var(--content-max-width);
+    margin: 0 auto;
+  }
+}
